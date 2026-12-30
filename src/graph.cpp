@@ -1,7 +1,8 @@
 #include "puzzle/graph.hpp"
 
-#include <algorithm>
 #include <array>
+#include <limits>
+#include <queue>
 #include <stdexcept>
 #include <utility>
 #include <ranges>
@@ -38,16 +39,6 @@ namespace puzzle
                 if (u == v && !options.allow_self_loops)
                 {
                     continue;
-                }
-                if (options.deduplicate_edges)
-                {
-                    const bool exists = std::ranges::any_of(
-                        edges, [v](const Edge &e)
-                        { return e.to == v; });
-                    if (exists)
-                    {
-                        continue;
-                    }
                 }
                 edges.push_back(Edge{v});
                 nodes_[u].out_degree++;
@@ -121,50 +112,46 @@ namespace puzzle
         return true;
     }
 
-    std::size_t OverlapGraph::largest_scc_size() const
+    // BFS по графу без урахування напрямку ребер
+    Components OverlapGraph::weak_components() const
     {
-        return run_tarjan(adj_).largest_scc;
-    }
-
-    GraphStats OverlapGraph::compute_stats() const
-    {
-        GraphStats stats{};
-        const std::size_t size = fragments_.size();
-        stats.vertices = size;
+        const std::size_t size = adj_.size();
+        std::vector<std::vector<std::size_t>> undirected(size);
         for (std::size_t u = 0; u < size; u++)
         {
-            const auto &node = nodes_[u];
-            const auto &edges = adj_[u];
-            stats.edges += edges.size();
-            if (node.in_degree > stats.max_in_degree)
+            for (const Edge &edge : adj_[u])
             {
-                stats.max_in_degree = node.in_degree;
+                undirected[u].push_back(edge.to);
+                undirected[edge.to].push_back(u);
             }
-            if (node.out_degree > stats.max_out_degree)
+        }
+        constexpr std::size_t unvisited = std::numeric_limits<std::size_t>::max();
+        Components result{};
+        result.component.assign(size, unvisited);
+        std::queue<std::size_t> q;
+        for (std::size_t start = 0; start < size; start++)
+        {
+            if (result.component[start] != unvisited)
             {
-                stats.max_out_degree = node.out_degree;
+                continue;
             }
-            if (node.in_degree == 0 && node.out_degree == 0)
+            const std::size_t id = result.count++;
+            result.component[start] = id;
+            q.push(start);
+            while (!q.empty())
             {
-                stats.isolated_vertices++;
-            }
-            else if (node.in_degree == 0)
-            {
-                stats.sources++;
-            }
-            else if (node.out_degree == 0)
-            {
-                stats.sinks++;
-            }
-            for (const Edge &e : edges)
-            {
-                if (e.to == u)
+                const std::size_t u = q.front();
+                q.pop();
+                for (const std::size_t v : undirected[u])
                 {
-                    stats.self_loops++;
+                    if (result.component[v] == unvisited)
+                    {
+                        result.component[v] = id;
+                        q.push(v);
+                    }
                 }
             }
         }
-        stats.largest_scc_size = largest_scc_size();
-        return stats;
+        return result;
     }
 }

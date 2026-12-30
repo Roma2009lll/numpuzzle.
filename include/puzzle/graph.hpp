@@ -5,8 +5,6 @@
 #include <cstddef>
 #include <span>
 #include <vector>
-#include <cstdint>
-#include <limits>
 
 namespace puzzle
 {
@@ -22,77 +20,17 @@ namespace puzzle
         std::size_t to{};
     };
 
-    struct GraphStats
-    {
-        std::size_t vertices{};
-        std::size_t edges{};
-        std::size_t self_loops{};
-        std::size_t isolated_vertices{};
-        std::size_t sources{};
-        std::size_t sinks{};
-        std::size_t max_in_degree{};
-        std::size_t max_out_degree{};
-        std::size_t largest_scc_size{};
-    };
-
-    // Типи блоків після декомпозиції графа
-    enum class BlockKind
-    {
-        Trivial,
-        FoldedChain,
-        CyclicScc,
-        Branching
-    };
-
-    struct DecomposedBlock
-    {
-        std::size_t id{};
-        std::size_t wcc_id{};
-        BlockKind kind{BlockKind::Trivial};
-        bool needs_solver{false};
-        std::vector<std::size_t> scc_nodes;
-    };
-
-    struct DecompositionResult
-    {
-        std::vector<std::size_t> wcc_component;
-        std::vector<std::size_t> scc_component;
-        std::size_t wcc_count{};
-        std::size_t scc_count{};
-        std::vector<DecomposedBlock> blocks;
-        std::vector<std::size_t> scc_to_block;
-        std::vector<std::size_t> solver_queue;
-    };
-
     struct BuildOptions
     {
         bool allow_self_loops{false};
-        bool deduplicate_edges{true};
     };
 
-    struct TarjanState
+    // Компоненти слабкої зв'язності: component[i] це номер компоненти i-ї вершини
+    struct Components
     {
-        static constexpr std::size_t kUnvisited = std::numeric_limits<std::size_t>::max();
-        std::size_t timer = 0;
-        std::size_t largest_scc = 0;
-        std::vector<std::size_t> disc;
-        std::vector<std::size_t> low;
-        std::vector<std::uint8_t> on_stack;
-        std::vector<std::size_t> stack;
-        std::vector<std::vector<std::size_t>> sccs;
-        std::vector<std::size_t> node_to_scc;
-
-        explicit TarjanState(std::size_t size)
-            : disc(size, kUnvisited),
-              low(size, kUnvisited),
-              on_stack(size, 0),
-              node_to_scc(size, kUnvisited)
-        {
-            stack.reserve(size);
-        }
+        std::vector<std::size_t> component;
+        std::size_t count{};
     };
-
-    [[nodiscard]] TarjanState run_tarjan(const std::vector<std::vector<Edge>> &adj);
 
     // Орієнтований граф: вершина це фрагмент, ребро означає "можна приставити далі"
     class OverlapGraph
@@ -120,10 +58,6 @@ namespace puzzle
 
         [[nodiscard]] bool validate_invariants() const;
 
-        [[nodiscard]] std::size_t largest_scc_size() const;
-
-        [[nodiscard]] GraphStats compute_stats() const;
-
-        [[nodiscard]] DecompositionResult decompose() const;
+        [[nodiscard]] Components weak_components() const;
     };
 } // namespace puzzle

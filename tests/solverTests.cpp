@@ -145,23 +145,6 @@ namespace puzzle
             EXPECT_TRUE(is_valid_simple_path(solver, result));
         }
 
-        TEST_F(SolverTest, UseDecompositionFlagMatchesDefaultOnSmallGraph)
-        {
-            const auto path = write_fragments("branch.txt", "1020\n2030\n2040\n4050\n");
-            SolveOptions with_decomp{};
-            with_decomp.use_decomposition = true;
-            Solver solver_with{path, {}, {}, with_decomp};
-            const SolveResult res_with = solver_with.solve();
-            SolveOptions without_decomp{};
-            without_decomp.use_decomposition = false;
-            Solver solver_without{path, {}, {}, without_decomp};
-            const SolveResult res_without = solver_without.solve();
-            EXPECT_EQ(res_with.status, SolveStatus::Exact);
-            EXPECT_EQ(res_without.status, SolveStatus::Exact);
-            EXPECT_EQ(res_with.path.size(), res_without.path.size());
-            EXPECT_EQ(res_with.assembled, res_without.assembled);
-        }
-
         TEST_F(SolverTest, PrefersMoreDigitsOverMoreFragments)
         {
             const auto path = write_fragments("length.txt", "1020\n2030\n3040\n55000000000055\n");

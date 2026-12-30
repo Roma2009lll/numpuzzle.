@@ -1,4 +1,4 @@
-// Тести побудови графа, степенів вершин і опцій
+// Тести побудови графа, степенів вершин і компонент
 #include "puzzle/graph.hpp"
 
 #include <gtest/gtest.h>
@@ -25,17 +25,6 @@ namespace puzzle
             EXPECT_TRUE(graph.nodes().empty());
             EXPECT_TRUE(graph.adj().empty());
             EXPECT_TRUE(graph.validate_invariants());
-            EXPECT_EQ(graph.largest_scc_size(), 0U);
-            const GraphStats stats = graph.compute_stats();
-            EXPECT_EQ(stats.vertices, 0U);
-            EXPECT_EQ(stats.edges, 0U);
-            EXPECT_EQ(stats.self_loops, 0U);
-            EXPECT_EQ(stats.isolated_vertices, 0U);
-            EXPECT_EQ(stats.sources, 0U);
-            EXPECT_EQ(stats.sinks, 0U);
-            EXPECT_EQ(stats.max_in_degree, 0U);
-            EXPECT_EQ(stats.max_out_degree, 0U);
-            EXPECT_EQ(stats.largest_scc_size, 0U);
         }
 
         TEST(OverlapGraphTest, BuildsEdgesByPrefixSuffixAndValidatesInvariants)
@@ -63,16 +52,6 @@ namespace puzzle
             EXPECT_EQ(graph.nodes()[1].out_degree, 2U);
             EXPECT_EQ(graph.nodes()[2].in_degree, 1U);
             EXPECT_EQ(graph.nodes()[3].in_degree, 1U);
-            const GraphStats stats = graph.compute_stats();
-            EXPECT_EQ(stats.vertices, 5U);
-            EXPECT_EQ(stats.edges, 3U);
-            EXPECT_EQ(stats.self_loops, 0U);
-            EXPECT_EQ(stats.isolated_vertices, 1U);
-            EXPECT_EQ(stats.sources, 1U);
-            EXPECT_EQ(stats.sinks, 2U);
-            EXPECT_EQ(stats.max_in_degree, 1U);
-            EXPECT_EQ(stats.max_out_degree, 2U);
-            EXPECT_EQ(stats.largest_scc_size, 1U);
         }
 
         TEST(OverlapGraphTest, SelfLoopsRespectBuildOptions)
@@ -84,7 +63,6 @@ namespace puzzle
             no_loops.allow_self_loops = false;
             OverlapGraph graph_no_loops{fragments, no_loops};
             EXPECT_TRUE(graph_no_loops.neighbors(0).empty());
-            EXPECT_EQ(graph_no_loops.compute_stats().self_loops, 0U);
             EXPECT_TRUE(graph_no_loops.validate_invariants());
             BuildOptions with_loops{};
             with_loops.allow_self_loops = true;
@@ -93,42 +71,29 @@ namespace puzzle
             EXPECT_EQ(graph_with_loops.neighbors(0)[0].to, 0U);
             EXPECT_EQ(graph_with_loops.nodes()[0].in_degree, 1U);
             EXPECT_EQ(graph_with_loops.nodes()[0].out_degree, 1U);
-            EXPECT_EQ(graph_with_loops.compute_stats().self_loops, 1U);
             EXPECT_TRUE(graph_with_loops.validate_invariants());
         }
 
-        TEST(OverlapGraphTest, DeduplicateEdgesRespectsBuildOptions)
+        TEST(OverlapGraphTest, WeakComponentsIgnoreEdgeDirection)
         {
             std::vector<Fragment> fragments{
-                make_fragment(0, "1234"),
-                make_fragment(1, "3456"),
-                make_fragment(2, "3478"),
-                make_fragment(3, "3456"),
+                make_fragment(0, "1122"),
+                make_fragment(1, "2233"),
+                make_fragment(2, "4422"),
+                make_fragment(3, "9900"),
             };
-            BuildOptions dedup_opts{};
-            dedup_opts.deduplicate_edges = true;
-            OverlapGraph dedup_graph{fragments, dedup_opts};
-            const auto edges = dedup_graph.neighbors(0);
-            EXPECT_EQ(edges.size(), 3U);
-            EXPECT_TRUE(dedup_graph.validate_invariants());
-            BuildOptions keep_dups_opts{};
-            keep_dups_opts.deduplicate_edges = false;
-            OverlapGraph keep_dups_graph{std::move(fragments), keep_dups_opts};
-            EXPECT_EQ(keep_dups_graph.neighbors(0).size(), 3U);
-            EXPECT_TRUE(keep_dups_graph.validate_invariants());
+            const OverlapGraph graph{std::move(fragments), BuildOptions{}};
+            const Components result = graph.weak_components();
+            EXPECT_EQ(result.count, 2U);
+            EXPECT_EQ(result.component[0], result.component[1]);
+            EXPECT_EQ(result.component[0], result.component[2]);
+            EXPECT_NE(result.component[0], result.component[3]);
         }
 
-        TEST(OverlapGraphTest, LargestSccSizeOnCycle)
+        TEST(OverlapGraphTest, EmptyGraphHasNoComponents)
         {
-            std::vector<Fragment> fragments{
-                make_fragment(0, "1020"),
-                make_fragment(1, "2030"),
-                make_fragment(2, "3010"),
-            };
-            OverlapGraph graph{std::move(fragments), BuildOptions{}};
-            EXPECT_TRUE(graph.validate_invariants());
-            EXPECT_EQ(graph.largest_scc_size(), 3U);
-            EXPECT_EQ(graph.compute_stats().largest_scc_size, 3U);
+            const OverlapGraph graph{{}, BuildOptions{}};
+            EXPECT_EQ(graph.weak_components().count, 0U);
         }
 
         TEST(OverlapGraphTest, NeighborsOutOfRangeThrows)

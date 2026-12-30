@@ -24,10 +24,5 @@ namespace puzzle
                 std::from_chars(raw_.data() + raw_.size() - overlap_len, raw_.data() + raw_.size(), suffix_);
             }
         }
-
-        [[nodiscard]] constexpr bool can_follow(const Fragment &next) const noexcept
-        {
-            return this->suffix_ == next.prefix_;
-        }
     };
 }

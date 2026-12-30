@@ -14,8 +14,7 @@ namespace puzzle
         // Порядок стартових вершин: спочатку великі компоненти, в них — фрагменти
         // без попередників і з більшою кількістю продовжень. Ізольовані в кінці.
         [[nodiscard]] std::vector<std::size_t> build_starts(const OverlapGraph &graph,
-                                                            const DecompositionResult &decomp,
-                                                            bool use_decomposition = true)
+                                                            const Components &components)
         {
             const auto &nodes = graph.nodes();
             const std::size_t size = nodes.size();
@@ -52,28 +51,16 @@ namespace puzzle
                 }
                 return a < b;
             };
-            if (!use_decomposition || decomp.wcc_component.empty() || decomp.wcc_component.size() != size)
+            std::vector<std::vector<std::size_t>> buckets(components.count);
+            for (const std::size_t node_id : active)
             {
-                std::stable_sort(active.begin(), active.end(), start_cmp);
-                best_starts.insert(best_starts.end(), active.begin(), active.end());
+                buckets[components.component[node_id]].push_back(node_id);
             }
-            else
+            std::ranges::sort(buckets, std::ranges::greater{}, &std::vector<std::size_t>::size);
+            for (auto &bucket : buckets)
             {
-                std::vector<std::vector<std::size_t>> buckets(decomp.wcc_count);
-                for (const auto &node_id : active)
-                {
-                    const std::size_t comp = decomp.wcc_component[node_id];
-                    if (comp < buckets.size())
-                    {
-                        buckets[comp].push_back(node_id);
-                    }
-                }
-                std::ranges::sort(buckets, std::ranges::greater{}, &std::vector<std::size_t>::size);
-                for (auto &bucket : buckets)
-                {
-                    std::stable_sort(bucket.begin(), bucket.end(), start_cmp);
-                    best_starts.insert(best_starts.end(), bucket.begin(), bucket.end());
-                }
+                std::stable_sort(bucket.begin(), bucket.end(), start_cmp);
+                best_starts.insert(best_starts.end(), bucket.begin(), bucket.end());
             }
             best_starts.insert(best_starts.end(), isolated.begin(), isolated.end());
             return best_starts;
@@ -248,11 +235,6 @@ namespace puzzle
         }
     }
 
-    DecompositionResult Solver::decompose_graph() const
-    {
-        return graph_.decompose();
-    }
-
     Solver::Solver(const std::filesystem::path &input_path,
                    const ParseOptions &parse_options,
                    const BuildOptions &build_options,
@@ -266,7 +248,7 @@ namespace puzzle
         fragments_ = parse_fragments_file(input_path, parse_options);
         graph_ = OverlapGraph(fragments_, build_options);
         validate_graph();
-        decomposition_ = decompose_graph();
+        components_ = graph_.weak_components();
     }
 
     const std::vector<Fragment> &Solver::fragments() const noexcept
@@ -277,11 +259,6 @@ namespace puzzle
     const OverlapGraph &Solver::graph() const noexcept
     {
         return graph_;
-    }
-
-    const DecompositionResult &Solver::decomposition() const noexcept
-    {
-        return decomposition_;
     }
 
     SolveResult Solver::solve() const
@@ -295,8 +272,7 @@ namespace puzzle
         const std::size_t n = graph_.nodes().size();
         const auto &adj = graph_.adj();
         const std::size_t overlap_len = 2;
-        const std::vector<std::size_t> starts =
-            build_starts(graph_, decomposition_, options_.use_decomposition);
+        const std::vector<std::size_t> starts = build_starts(graph_, components_);
         std::vector<std::size_t> path;
         path.reserve(n);
         std::vector<bool> visited(n, false);

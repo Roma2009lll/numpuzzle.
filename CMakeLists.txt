@@ -21,7 +21,6 @@ endif()
 add_library(puzzle_core
     src/parser.cpp
     src/graph.cpp
-    src/graph_decompose.cpp
     src/solver.cpp
 )
 
@@ -62,7 +61,6 @@ if(BUILD_TESTING)
     add_executable(unit_tests
         tests/parserTests.cpp
         tests/graphTests.cpp
-        tests/graph_decomposeTests.cpp
         tests/solverTests.cpp
     )
     target_link_libraries(unit_tests PRIVATE puzzle_core GTest::gtest_main)

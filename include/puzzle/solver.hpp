@@ -23,7 +23,6 @@ namespace puzzle
     {
         // 1 млн було замало: на data/fragments_142.txt виходило 65 фрагментів замість 67
         std::size_t max_steps{100000000};
-        bool use_decomposition{true};
     };
 
     struct SolveResult
@@ -40,12 +39,10 @@ namespace puzzle
     private:
         std::vector<Fragment> fragments_;
         OverlapGraph graph_;
-        DecompositionResult decomposition_;
+        Components components_;
         SolveOptions options_{};
 
         void validate_graph() const;
-
-        [[nodiscard]] DecompositionResult decompose_graph() const;
 
     public:
         Solver() = default;
@@ -58,8 +55,6 @@ namespace puzzle
         [[nodiscard]] const std::vector<Fragment> &fragments() const noexcept;
 
         [[nodiscard]] const OverlapGraph &graph() const noexcept;
-
-        [[nodiscard]] const DecompositionResult &decomposition() const noexcept;
 
         [[nodiscard]] SolveResult solve() const;
     };
