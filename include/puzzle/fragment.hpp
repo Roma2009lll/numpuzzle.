@@ -6,6 +6,7 @@
 
 namespace puzzle
 {
+    // Один шматок пазла; prefix_/suffix_ це його перші та останні дві цифри
     struct Fragment
     {
         std::string raw_;

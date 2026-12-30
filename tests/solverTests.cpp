@@ -1,3 +1,4 @@
+// Тести пошуку найдовшого ланцюжка
 #include "puzzle/solver.hpp"
 
 #include <gtest/gtest.h>
@@ -6,6 +7,8 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -157,6 +160,75 @@ namespace puzzle
             EXPECT_EQ(res_without.status, SolveStatus::Exact);
             EXPECT_EQ(res_with.path.size(), res_without.path.size());
             EXPECT_EQ(res_with.assembled, res_without.assembled);
+        }
+
+        TEST_F(SolverTest, PrefersMoreDigitsOverMoreFragments)
+        {
+            const auto path = write_fragments("length.txt", "1020\n2030\n3040\n55000000000055\n");
+            Solver solver{path};
+            const SolveResult result = solver.solve();
+            EXPECT_EQ(result.assembled, "55000000000055");
+        }
+
+        TEST_F(SolverTest, UsesEveryFragmentOfCycleOnce)
+        {
+            const auto path = write_fragments("cycle.txt", "1020\n2030\n3010\n");
+            Solver solver{path};
+            const SolveResult result = solver.solve();
+            EXPECT_EQ(result.status, SolveStatus::Exact);
+            EXPECT_EQ(result.path.size(), 3U);
+            EXPECT_EQ(result.assembled.size(), 8U);
+            EXPECT_TRUE(is_valid_simple_path(solver, result));
+        }
+
+        // звіряємо з повним перебором без відсікань на малих випадкових наборах
+        TEST_F(SolverTest, MatchesBruteForceOnRandomInputs)
+        {
+            std::mt19937 rng{12345};
+            const std::vector<std::string> ends{"10", "20", "30", "40"};
+            for (int round = 0; round < 200; ++round)
+            {
+                std::vector<std::string> raws;
+                std::string content;
+                for (int i = 0; i < 7; ++i)
+                {
+                    raws.push_back(ends[rng() % ends.size()] + std::string(rng() % 5, '7') +
+                                   ends[rng() % ends.size()]);
+                    content += raws.back() + '\n';
+                }
+                std::string best;
+                std::vector<bool> used(raws.size(), false);
+                const std::function<void(const std::string &)> extend = [&](const std::string &chain)
+                {
+                    if (chain.size() > best.size() || (chain.size() == best.size() && chain > best))
+                    {
+                        best = chain;
+                    }
+                    for (std::size_t i = 0; i < raws.size(); ++i)
+                    {
+                        if (!used[i] && (chain.empty() || chain.substr(chain.size() - 2) == raws[i].substr(0, 2)))
+                        {
+                            used[i] = true;
+                            extend(chain.empty() ? raws[i] : chain + raws[i].substr(2));
+                            used[i] = false;
+                        }
+                    }
+                };
+                extend("");
+                const Solver solver{write_fragments("random.txt", content)};
+                const SolveResult result = solver.solve();
+                EXPECT_EQ(result.status, SolveStatus::Exact);
+                EXPECT_EQ(result.assembled.size(), best.size()) << content;
+                EXPECT_TRUE(is_valid_simple_path(solver, result)) << content;
+            }
+        }
+
+        TEST_F(SolverTest, RejectsUnsupportedOverlapLength)
+        {
+            const auto path = write_fragments("overlap.txt", "123456\n456789\n");
+            ParseOptions options{};
+            options.overlap_len = 3;
+            EXPECT_THROW((void)Solver(path, options), std::invalid_argument);
         }
 
         TEST_F(SolverTest, MissingInputFileThrows)

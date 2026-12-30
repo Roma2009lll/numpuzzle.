@@ -35,6 +35,7 @@ namespace puzzle
         std::size_t largest_scc_size{};
     };
 
+    // Типи блоків після декомпозиції графа
     enum class BlockKind
     {
         Trivial,
@@ -93,6 +94,7 @@ namespace puzzle
 
     [[nodiscard]] TarjanState run_tarjan(const std::vector<std::vector<Edge>> &adj);
 
+    // Орієнтований граф: вершина це фрагмент, ребро означає "можна приставити далі"
     class OverlapGraph
     {
     private:

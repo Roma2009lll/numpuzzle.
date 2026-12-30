@@ -33,14 +33,15 @@ namespace puzzle
             }
             const auto [ptr, ec] = std::from_chars(
                 arg.data(), arg.data() + arg.size(), out);
-            return ec == std::errc{} && ptr == arg.data() + arg.size();
+            return ec == std::errc{} && ptr == arg.data() + arg.size() && out > 0;
         }
     }
 }
 
+// Коди виходу: 0 успіх, 1 помилка запуску або файлу, 2 неправильний max_steps
 int main(int argc, char *argv[])
 {
-    if (argc < 2)
+    if (argc < 2 || argc > 3)
     {
         std::cerr << "Usage: " << argv[0] << " <input_path> [max_steps]\n";
         return 1;
@@ -71,6 +72,10 @@ int main(int argc, char *argv[])
                   << "steps: " << result.steps << '\n'
                   << "fragments_in_path: " << result.path.size() << '\n'
                   << "assembled: " << result.assembled << '\n';
+        if (result.status == puzzle::SolveStatus::BudgetExhausted)
+        {
+            std::cerr << "Step limit reached, the result may not be the longest. Try a bigger max_steps.\n";
+        }
     }
     catch (const std::exception &ex)
     {
@@ -78,6 +83,4 @@ int main(int argc, char *argv[])
         return 1;
     }
     return 0;
-    //cmake -S . -B build && cmake --build build -j && ctest --test-dir build --output-on-failure
-    //./build/numpuzzle data/fragments_142.txt 100000000000
 }

@@ -55,6 +55,7 @@ namespace puzzle
         }
     } // namespace
 
+    // Один фрагмент на рядок. Все, крім цифр і пробілів по краях, вважаємо помилкою.
     std::vector<Fragment> parse_fragments_file(
         const std::filesystem::path &path,
         const ParseOptions &options)
@@ -71,7 +72,13 @@ namespace puzzle
         while (std::getline(input, line))
         {
             line_number++;
-            const std::string_view trimmed = trim_line(line);
+            std::string_view content = line;
+            // Windows-редактори можуть додавати UTF-8 BOM на початку файлу
+            if (line_number == 1 && content.starts_with("\xEF\xBB\xBF"))
+            {
+                content.remove_prefix(3);
+            }
+            const std::string_view trimmed = trim_line(content);
             if (trimmed.empty())
             {
                 if (options.skip_empty)

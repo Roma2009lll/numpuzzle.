@@ -1,3 +1,4 @@
+// Тести побудови графа, степенів вершин і опцій
 #include "puzzle/graph.hpp"
 
 #include <gtest/gtest.h>

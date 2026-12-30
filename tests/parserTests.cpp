@@ -1,3 +1,4 @@
+// Тести читання файлу: пробіли, порожні рядки, помилки
 #include "puzzle/parser.hpp"
 
 #include <gtest/gtest.h>
@@ -90,6 +91,14 @@ namespace puzzle
             ParseOptions options{};
             options.overlap_len = 2;
             EXPECT_THROW((void)parse_fragments_file(path, options), std::runtime_error);
+        }
+
+        TEST_F(ParserTest, SkipsUtf8Bom)
+        {
+            const auto path = write_file("bom.txt", "\xEF\xBB\xBF" "007148\n021597\n");
+            const auto fragments = parse_fragments_file(path, {});
+            ASSERT_EQ(fragments.size(), 2U);
+            EXPECT_EQ(fragments[0].raw_, "007148");
         }
 
         TEST_F(ParserTest, RejectsMissingFile)

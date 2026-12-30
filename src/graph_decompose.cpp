@@ -4,8 +4,6 @@
 #include <cstdint>
 #include <limits>
 #include <queue>
-#include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -38,6 +36,7 @@ namespace puzzle
             std::size_t count{};
         };
 
+        // Слабо зв'язні компоненти (напрямок ребер не враховуємо)
         WccResult compute_wcc(const std::vector<std::vector<Edge>> &adj)
         {
             const std::size_t size = adj.size();
@@ -79,6 +78,7 @@ namespace puzzle
             return result;
         }
 
+        // Алгоритм Тар'яна для сильно зв'язних компонент (SCC)
         void tarjan_dfs(std::size_t u, const std::vector<std::vector<Edge>> &adj, TarjanState &state)
         {
             state.disc[u] = state.low[u] = state.timer++;
@@ -121,6 +121,7 @@ namespace puzzle
             }
         }
 
+        // Стискає кожну SCC в одну вершину, виходить DAG (+ топологічний порядок)
         CondensedDag build_condensed_dag(const std::vector<std::vector<Edge>> &adj,
                                          const TarjanState &tarjan)
         {
@@ -180,6 +181,7 @@ namespace puzzle
             return dag;
         }
 
+        // Об'єднує ділянки без розгалужень в один блок
         ChainFoldingResult fold_trivial_chains(const CondensedDag &dag)
         {
             static constexpr std::size_t invalid_id = std::numeric_limits<std::size_t>::max();
@@ -247,6 +249,7 @@ namespace puzzle
         return state;
     }
 
+    // Розбиття графа на блоки. Solver поки використовує з нього лише wcc_component.
     DecompositionResult OverlapGraph::decompose() const
     {
         DecompositionResult result{};

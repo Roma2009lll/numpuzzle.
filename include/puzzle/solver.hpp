@@ -21,7 +21,8 @@ namespace puzzle
 
     struct SolveOptions
     {
-        std::size_t max_steps{1000000};
+        // 1 млн було замало: на data/fragments_142.txt виходило 65 фрагментів замість 67
+        std::size_t max_steps{100000000};
         bool use_decomposition{true};
     };
 
@@ -33,6 +34,7 @@ namespace puzzle
         std::size_t steps{};
     };
 
+    // Читає файл, будує граф і шукає найдовший ланцюжок
     class Solver
     {
     private:

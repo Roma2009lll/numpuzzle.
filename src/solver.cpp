@@ -3,14 +3,16 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
-#include <limits>
-#include <numeric>
+#include <stdexcept>
+#include <string_view>
 #include <utility>
 
 namespace puzzle
 {
     namespace
     {
+        // Порядок стартових вершин: спочатку великі компоненти, в них — фрагменти
+        // без попередників і з більшою кількістю продовжень. Ізольовані в кінці.
         [[nodiscard]] std::vector<std::size_t> build_starts(const OverlapGraph &graph,
                                                             const DecompositionResult &decomp,
                                                             bool use_decomposition = true)
@@ -77,6 +79,7 @@ namespace puzzle
             return best_starts;
         }
 
+        // Склеює фрагменти, спільні дві цифри пишуться лише раз
         [[nodiscard]] std::string assemble_path(const std::vector<std::size_t> &path,
                                                 const std::vector<Fragment> &fragments,
                                                 std::size_t overlap_len = 2)
@@ -105,26 +108,36 @@ namespace puzzle
             return result;
         }
 
+        // Скільки нових цифр додає фрагмент, приєднаний до ланцюжка
+        [[nodiscard]] std::size_t added_length(const Fragment &fragment,
+                                               std::size_t overlap_len) noexcept
+        {
+            return fragment.raw_.size() > overlap_len ? fragment.raw_.size() - overlap_len : 0;
+        }
+
+        // Порівнюємо за довжиною в цифрах, а не за кількістю фрагментів.
+        // Якщо довжини однакові, беремо лексикографічно більший рядок.
         [[nodiscard]] bool is_better_path(const std::vector<std::size_t> &candidate,
+                                          std::size_t candidate_len,
                                           const std::vector<std::size_t> &best,
+                                          std::size_t best_len,
                                           const std::vector<Fragment> &fragments,
                                           std::size_t overlap_len = 2)
         {
-            if (candidate.size() != best.size())
+            if (best.empty() || candidate_len != best_len)
             {
-                return candidate.size() > best.size();
+                return best.empty() || candidate_len > best_len;
             }
-            if (candidate.empty())
-            {
-                return false;
-            }
-            const std::string candidate_str = assemble_path(candidate, fragments, overlap_len);
-            const std::string best_str = assemble_path(best, fragments, overlap_len);
-            return candidate_str > best_str;
+            return assemble_path(candidate, fragments, overlap_len) >
+                   assemble_path(best, fragments, overlap_len);
         }
 
-        [[nodiscard]] std::size_t count_reachable_unvisited(
+        // BFS по невикористаних вершинах: верхня оцінка, скільки цифр ще можна додати.
+        // token замість очищення seen перед кожним обходом.
+        [[nodiscard]] std::size_t reachable_length(
             const std::vector<std::vector<Edge>> &adj,
+            const std::vector<Fragment> &fragments,
+            std::size_t overlap_len,
             std::size_t start,
             const std::vector<bool> &visited,
             std::vector<std::uint32_t> &seen,
@@ -132,35 +145,32 @@ namespace puzzle
             std::vector<std::size_t> &queue)
         {
             queue.clear();
-            std::size_t reachable = 0;
-            for (const auto &edge : adj[start])
+            std::size_t total = 0;
+            const auto visit = [&](std::size_t v)
             {
-                const std::size_t v = edge.to;
                 if (v < visited.size() && !visited[v] && seen[v] != token)
                 {
                     seen[v] = token;
                     queue.push_back(v);
-                    reachable++;
+                    total += added_length(fragments[v], overlap_len);
                 }
+            };
+            for (const auto &edge : adj[start])
+            {
+                visit(edge.to);
             }
             for (std::size_t head = 0; head < queue.size(); ++head)
             {
-                const std::size_t u = queue[head];
-                for (const auto &edge : adj[u])
+                for (const auto &edge : adj[queue[head]])
                 {
-                    const std::size_t v = edge.to;
-                    if (v < visited.size() && !visited[v] && seen[v] != token)
-                    {
-                        seen[v] = token;
-                        queue.push_back(v);
-                        reachable++;
-                    }
+                    visit(edge.to);
                 }
             }
-
-            return reachable;
+            return total;
         }
 
+        // Перебір з поверненням: будує ланцюжок і запам'ятовує найдовший.
+        // max_steps обмежує перебір, бо в гіршому випадку він експоненційний.
         void dfs(std::size_t u,
                  const std::vector<std::vector<Edge>> &adj,
                  const std::vector<Fragment> &fragments,
@@ -168,6 +178,8 @@ namespace puzzle
                  std::vector<std::size_t> &path,
                  std::vector<bool> &visited,
                  std::vector<std::size_t> &best_path,
+                 std::size_t path_len,
+                 std::size_t &best_len,
                  std::size_t &steps,
                  std::size_t max_steps,
                  std::vector<std::uint32_t> &seen,
@@ -182,9 +194,10 @@ namespace puzzle
             steps++;
             visited[u] = 1;
             path.push_back(u);
-            if (is_better_path(path, best_path, fragments, overlap_len))
+            if (is_better_path(path, path_len, best_path, best_len, fragments, overlap_len))
             {
                 best_path = path;
+                best_len = path_len;
             }
             bool should_prune = false;
             if (enable_pruning && !best_path.empty())
@@ -196,8 +209,9 @@ namespace puzzle
                     token = 1;
                 }
                 const std::size_t reachable =
-                    count_reachable_unvisited(adj, u, visited, seen, token, queue);
-                if (path.size() + reachable < best_path.size())
+                    reachable_length(adj, fragments, overlap_len, u, visited, seen, token, queue);
+                // відсікаємо гілку, яка вже не зможе наздогнати найкращий результат
+                if (path_len + reachable < best_len)
                 {
                     should_prune = true;
                 }
@@ -210,7 +224,8 @@ namespace puzzle
                     if (v < visited.size() && visited[v] == 0)
                     {
                         dfs(v, adj, fragments, overlap_len, path, visited,
-                            best_path, steps, max_steps,
+                            best_path, path_len + added_length(fragments[v], overlap_len),
+                            best_len, steps, max_steps,
                             seen, token, queue, enable_pruning);
                         if (steps >= max_steps)
                         {
@@ -223,9 +238,14 @@ namespace puzzle
             visited[u] = 0;
         }
     }
+
     void Solver::validate_graph() const
     {
-        assert(graph_.validate_invariants());
+        // не assert, бо в Release він вимикається
+        if (!graph_.validate_invariants())
+        {
+            throw std::logic_error("Overlap graph is inconsistent");
+        }
     }
 
     DecompositionResult Solver::decompose_graph() const
@@ -239,6 +259,10 @@ namespace puzzle
                    const SolveOptions &solve_options)
         : options_(solve_options)
     {
+        if (parse_options.overlap_len != 2)
+        {
+            throw std::invalid_argument("Only overlap_len = 2 is supported");
+        }
         fragments_ = parse_fragments_file(input_path, parse_options);
         graph_ = OverlapGraph(fragments_, build_options);
         validate_graph();
@@ -281,6 +305,7 @@ namespace puzzle
         std::uint32_t token = 0;
         std::vector<std::size_t> queue;
         queue.reserve(n);
+        std::size_t best_len = 0;
         std::size_t steps = 0;
         const std::size_t max_steps = options_.max_steps;
         for (std::size_t start : starts)
@@ -293,13 +318,16 @@ namespace puzzle
             {
                 break;
             }
+            // перший фрагмент входить у результат повністю
             dfs(start, adj, fragments_, overlap_len,
                 path, visited, best_path,
+                fragments_[start].raw_.size(), best_len,
                 steps, max_steps, seen, token, queue, true);
         }
         result.path = std::move(best_path);
         result.assembled = assemble_path(result.path, fragments_, overlap_len);
         result.steps = steps;
+        // Exact: перебір завершено, BudgetExhausted: результат може бути не найдовшим
         if (result.path.empty())
         {
             result.status = SolveStatus::Empty;

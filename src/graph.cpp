@@ -2,13 +2,9 @@
 
 #include <algorithm>
 #include <array>
-#include <queue>
-#include <stack>
-#include <unordered_map>
+#include <stdexcept>
 #include <utility>
 #include <ranges>
-#include <limits>
-#include <cstdint>
 
 namespace puzzle
 {
@@ -17,15 +13,22 @@ namespace puzzle
     {
         const std::size_t size = fragments_.size();
         auto view = fragments_ | std::views::transform([](const Fragment &f)
-                                                       { return Node(f.id_, 0, 0); });
+                                                       { return Node(static_cast<std::size_t>(f.id_), 0, 0); });
         nodes_.assign(view.begin(), view.end());
         adj_.assign(size, {});
+        // Групуємо фрагменти за першими двома цифрами (00..99),
+        // щоб не порівнювати кожен з кожним
         std::array<std::vector<std::size_t>, 100> prefix_buckets{};
         for (std::size_t i = 0; i < size; i++)
         {
             const auto p = static_cast<std::size_t>(fragments_[i].prefix_);
+            if (p >= prefix_buckets.size() || fragments_[i].suffix_ >= 100)
+            {
+                throw std::invalid_argument("Only two-digit overlaps are supported");
+            }
             prefix_buckets[p].push_back(i);
         }
+        // Ребро u -> v: кінець u збігається з початком v
         for (std::size_t u = 0; u < size; u++)
         {
             const auto s = static_cast<std::size_t>(fragments_[u].suffix_);
@@ -78,6 +81,7 @@ namespace puzzle
         return adj_;
     }
 
+    // Самоперевірка: ребра та степені вершин узгоджені між собою
     bool OverlapGraph::validate_invariants() const
     {
         const std::size_t size = fragments_.size();
@@ -119,7 +123,6 @@ namespace puzzle
 
     std::size_t OverlapGraph::largest_scc_size() const
     {
-
         return run_tarjan(adj_).largest_scc;
     }
 

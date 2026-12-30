@@ -1,3 +1,4 @@
+// Тести компонент зв'язності та розбиття на блоки
 #include "puzzle/graph.hpp"
 
 #include <gtest/gtest.h>
